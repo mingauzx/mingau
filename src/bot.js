@@ -19,6 +19,10 @@ export async function channel(id,forum=false){
 export async function validateConfig(c){
   for(const key of channelKeys)if(c[key])await channel(c[key],key==='vodForum');
   const g=await guild();const roles=await g.roles.fetch();
+  if(c.trapEnabled){
+    const me=await g.members.fetchMe(),trap=await channel(c.trapChannel);
+    if(!me.permissions.has(BanMembers)||!trap.permissionsFor(me)?.has(PermissionFlagsBits.ViewChannel))throw Error('O bot precisa ver a armadilha e ter permissão para banir membros.');
+  }
   for(const key of roleKeys)if(c[key]&&(!roles.has(c[key])||c[key]===guildId))throw Error('Cargo inválido: '+key);
   if(c.memberRole){const role=roles.get(c.memberRole),me=await g.members.fetchMe();if(role.managed||role.position>=me.roles.highest.position||role.permissions.any(['Administrator','ManageGuild','ManageChannels','ManageRoles','ManageWebhooks','ManageMessages','ModerateMembers','BanMembers','KickMembers','MentionEveryone','ManageThreads','ManageNicknames','ManageEvents','ManageGuildExpressions','MuteMembers','DeafenMembers','MoveMembers'].map(k=>PermissionFlagsBits[k]))||c.memberRole===c.staffRole)throw Error('Cargo automático precisa ser um cargo comum abaixo do bot.');}
 }
@@ -96,7 +100,18 @@ export function startBot(store){
     }catch(e){console.error('Interação:',e.code||e.message);await reply(i,e.code?'Não foi possível executar. Confira permissões e configuração.':e.message).catch(()=>{});}
   });
   client.on('guildMemberAdd',async m=>{if(m.guild.id!==guildId||m.user.bot)return;try{const {config:c}=await store.read();if(c.memberRole){try{await validateConfig(c);await m.roles.add(c.memberRole,'Cargo automático');}catch{await log(store,'erro','Cargo automático recusado. Confira as permissões.',m.id);}}if(c.welcomeChannel)await send(c.welcomeChannel,welcomeCard(c,m.id,m.guild.memberCount,m.guild.name));}catch(e){await log(store,'erro','Boas-vindas: confira canal e permissões.',m.id).catch(()=>{});}});
-  client.on('messageCreate',async m=>{if(m.guildId!==guildId||m.author.bot||!m.member)return;try{const {config:c}=await store.read();if(!c.antiSpam||staff(m.member,c))return;const now=Date.now(),arr=(messages.get(m.author.id)||[]).filter(t=>now-t<c.spamSeconds*1000);arr.push(now);messages.set(m.author.id,arr);if(arr.length>=c.spamLimit&&m.member.moderatable){messages.delete(m.author.id);await m.member.timeout(60000,'Antispam de frequência');await log(store,'antispam','Timeout de 1 minuto · '+m.author.id,'bot');}}catch(e){console.error('Antispam:',e.code||e.message);}});
+  client.on('messageCreate',async m=>{if(m.guildId!==guildId||m.author.bot||!m.member)return;try{const {config:c}=await store.read();
+    if(staff(m.member,c)||m.system||m.webhookId)return;
+    if(c.trapEnabled && c.trapChannel===m.channelId){
+      const detail='Armadilha · '+m.author.id+' · canal '+m.channelId+' · mensagem '+m.id;
+      if(!m.member.bannable)return log(store,'erro','Sem permissão para banir · '+detail,'bot');
+      try{await m.member.ban({reason:detail});}
+      catch(e){await log(store,'erro','Falha ao banir · '+detail,'bot');return;}
+      await m.delete().catch(()=>{});
+      await log(store,'antispam','Banimento · '+detail,'bot');
+      return;
+    }
+    if(!c.antiSpam)return;const now=Date.now(),arr=(messages.get(m.author.id)||[]).filter(t=>now-t<c.spamSeconds*1000);arr.push(now);messages.set(m.author.id,arr);if(arr.length>=c.spamLimit&&m.member.moderatable){messages.delete(m.author.id);await m.member.timeout(60000,'Antispam de frequência');await log(store,'antispam','Timeout de 1 minuto · '+m.author.id,'bot');}}catch(e){console.error('Antispam:',e.code||e.message);}});
   setInterval(()=>{const now=Date.now();for(const [key,times] of messages)if(now-times.at(-1)>60000)messages.delete(key);},60000).unref();
   client.on('error',e=>console.error('Discord:',e.code||e.message));
   return client.login(process.env.DISCORD_TOKEN);
