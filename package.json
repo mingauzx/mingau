@@ -1,0 +1,9 @@
+{
+  "name": "mingau-community",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22.12.0"},
+  "scripts": {"start": "node src/index.js", "test": "node --test", "check": "node --check src/index.js && node --check src/bot.js && node --check src/web.js && node --check src/twitch.js && node --check public/app.js"},
+  "dependencies": {"discord.js": "14.28.1", "express": "5.2.1", "pg": "8.23.1"}
+}
