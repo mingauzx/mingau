@@ -5,7 +5,7 @@ export const defaults = {
   staffRole: '', memberRole: '', liveRole: '', streamer: 'mingauvlr', welcome: 'Salve, {member}! Bem-vindo à comunidade do Mingau. Já pode trocar ideia e enviar sua VOD.',
   twitchEnabled: false, antiSpam: false, spamLimit: 8, spamSeconds: 10,
   panelTitle: 'Análise de gameplay', panelText: 'Envie sua VOD de Valorant para ser analisada ao vivo na twitch.tv/mingauvlr.',
-  accent: '#808991', panelImage: ''
+  accent: '#808991', panelImage: '', welcomeBanner:true, welcomeImage:'', welcomeColor:'#969696', welcomeFooter:true
 };
 export const channelKeys = ['panelChannel','vodForum','queueChannel','completedChannel','liveChannel','welcomeChannel','logChannel'];
 export const roleKeys = ['staffRole','memberRole','liveRole'];
@@ -18,6 +18,11 @@ export function settings(s) {
   for (const [k,max] of [['welcome',1000],['panelTitle',100],['panelText',1800]]) { out[k]=String(s[k] || '').trim(); if (!out[k] || out[k].length>max) throw Error('Texto inválido: '+k); }
   out.accent = String(s.accent);
   if (!/^#[0-9a-f]{6}$/i.test(out.accent)) throw Error('Cor inválida.');
+  out.welcomeBanner=s.welcomeBanner!==false;
+  out.welcomeFooter=s.welcomeFooter!==false;
+  out.welcomeColor=s.welcomeColor||defaults.welcomeColor;
+  if(!/^#[0-9a-f]{6}$/i.test(out.welcomeColor))throw Error('Cor inválida.');
+  out.welcomeImage=s.welcomeImage?httpsUrl(s.welcomeImage):'';
   out.panelImage = s.panelImage ? httpsUrl(s.panelImage) : '';
   for (const [key,min,max] of [['spamLimit',5,30],['spamSeconds',5,30]]) { out[key]=Number(s[key]); if(!Number.isInteger(out[key])||out[key]<min||out[key]>max) throw Error('Limite de antispam inválido.'); }
   return out;

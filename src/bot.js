@@ -1,7 +1,7 @@
 import {Client, GatewayIntentBits, ChannelType, PermissionFlagsBits, Routes, SlashCommandBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, MessageFlags} from 'discord.js';
 import {APP_ID,GUILD_ID,validateVod,channelKeys,roleKeys} from './config.js';
 import {audit,submit,advance,finish} from './store.js';
-import {vodPanel,vodCard,queueCard,customCard,noMentions,escape,card,txt} from './components.js';
+import {welcomeCard,vodPanel,vodCard,queueCard,customCard,noMentions,escape,card,txt} from './components.js';
 const {ManageGuild,ManageMessages,ModerateMembers,KickMembers,BanMembers}=PermissionFlagsBits;
 export const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages]});
 const app=process.env.DISCORD_CLIENT_ID||APP_ID, guildId=process.env.DISCORD_GUILD_ID||GUILD_ID;
@@ -34,8 +34,9 @@ export function updateQueue(store){
   });queueWork=job;return job;
 }
 export async function publishPanel(store){const s=await store.read();const msg=await send(s.config.panelChannel,vodPanel(s.config));return msg.id;}
-export async function publishCustom(store,input,actor){const payload=customCard(input);const msg=await send(input.channel,payload);await store.change(s=>{s.messages.unshift({id:msg.id,channel:input.channel,message:input,createdAt:new Date().toISOString()});s.messages=s.messages.slice(0,100);audit(s,'mensagem','Components V2 publicada',actor);});return msg.id;}
-export async function updateCustom(store,id,input,actor){const s=await store.read();const old=s.messages.find(x=>x.id===id);if(!old)throw Error('Mensagem não encontrada.');if(input.channel!==old.channel)throw Error('Não é possível mover uma mensagem.');await edit(old.channel,id,customCard(input));await store.change(x=>{const m=x.messages.find(y=>y.id===id);if(m)m.message=input;audit(x,'mensagem','Components V2 atualizada',actor);});return id;}
+export async function publishCustom(store,input,actor){const payload=customCard(input);const msg=await send(input.channel,payload);await store.change(s=>{s.messages.unshift({id:msg.id,channel:input.channel,message:input,createdAt:new Date().toISOString()});s.messages=s.messages.slice(0,100);audit(s,'mensagem','Mensagem publicada',actor);});return msg.id;}
+export async function updateCustom(store,id,input,actor){const s=await store.read();const old=s.messages.find(x=>x.id===id);if(!old)throw Error('Mensagem não encontrada.');if(input.channel!==old.channel)throw Error('Não é possível mover uma mensagem.');if((old.message.format==='classic')!==(input.format==='classic'))throw Error('Para trocar o formato, crie uma nova mensagem.');
+  await edit(old.channel,id,customCard(input));await store.change(x=>{const m=x.messages.find(y=>y.id===id);if(m)m.message=input;audit(x,'mensagem','Mensagem atualizada',actor);});return id;}
 async function postForum(store,v){
   try{
     const s=await store.read(), ch=await channel(s.config.vodForum,true);
@@ -94,7 +95,7 @@ export function startBot(store){
       }
     }catch(e){console.error('Interação:',e.code||e.message);await reply(i,e.code?'Não foi possível executar. Confira permissões e configuração.':e.message).catch(()=>{});}
   });
-  client.on('guildMemberAdd',async m=>{if(m.guild.id!==guildId||m.user.bot)return;try{const {config:c}=await store.read();if(c.memberRole){try{await validateConfig(c);await m.roles.add(c.memberRole,'Cargo automático');}catch{await log(store,'erro','Cargo automático recusado. Confira as permissões.',m.id);}}if(c.welcomeChannel)await send(c.welcomeChannel,card([txt('## Bem-vindo!'),txt(c.welcome.replaceAll('{member}','<@'+m.id+'>').replaceAll('{count}',String(m.guild.memberCount)))],c.accent,{parse:[],users:[m.id],roles:[]}));}catch(e){await log(store,'erro','Boas-vindas: confira canal e permissões.',m.id).catch(()=>{});}});
+  client.on('guildMemberAdd',async m=>{if(m.guild.id!==guildId||m.user.bot)return;try{const {config:c}=await store.read();if(c.memberRole){try{await validateConfig(c);await m.roles.add(c.memberRole,'Cargo automático');}catch{await log(store,'erro','Cargo automático recusado. Confira as permissões.',m.id);}}if(c.welcomeChannel)await send(c.welcomeChannel,welcomeCard(c,m.id,m.guild.memberCount,m.guild.name));}catch(e){await log(store,'erro','Boas-vindas: confira canal e permissões.',m.id).catch(()=>{});}});
   client.on('messageCreate',async m=>{if(m.guildId!==guildId||m.author.bot||!m.member)return;try{const {config:c}=await store.read();if(!c.antiSpam||staff(m.member,c))return;const now=Date.now(),arr=(messages.get(m.author.id)||[]).filter(t=>now-t<c.spamSeconds*1000);arr.push(now);messages.set(m.author.id,arr);if(arr.length>=c.spamLimit&&m.member.moderatable){messages.delete(m.author.id);await m.member.timeout(60000,'Antispam de frequência');await log(store,'antispam','Timeout de 1 minuto · '+m.author.id,'bot');}}catch(e){console.error('Antispam:',e.code||e.message);}});
   setInterval(()=>{const now=Date.now();for(const [key,times] of messages)if(now-times.at(-1)>60000)messages.delete(key);},60000).unref();
   client.on('error',e=>console.error('Discord:',e.code||e.message));

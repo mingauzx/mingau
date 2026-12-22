@@ -17,9 +17,30 @@ export function customCard(input) {
   if(!title||title.length>100||!body||body.length>3000||!/^#[0-9a-f]{6}$/i.test(accent))throw Error('Preencha título, texto e cor válidos.');
   if(!Array.isArray(input.links)||input.links.length>5)throw Error('Máximo de 5 botões.');
   const buttons=input.links.map(b=>{const label=String(b.label||'').trim();if(!label||label.length>80)throw Error('Nome de botão inválido.');return link(label,b.url);});
+  if(input.format==='classic'){
+    const embed={title,description:body,color:parseInt(accent.slice(1),16)};
+    const author=String(input.author||'').trim(),footer=String(input.footer||'').trim();
+    if(author.length>256||footer.length>1000)throw Error('Autor ou rodapé muito longo.');
+    if(author)embed.author={name:author};
+    if(footer)embed.footer={text:footer};
+    if(input.thumbnail)embed.thumbnail={url:httpsUrl(input.thumbnail)};
+    if(input.image)embed.image={url:httpsUrl(input.image)};
+    if(input.url)embed.url=httpsUrl(input.url);
+    return {embeds:[embed],components:buttons.length?[row(...buttons)]:[],allowed_mentions:noMentions};
+  }
   return card([txt('# '+title),txt(body),...(input.image?[sep(),img(input.image)]:[]),...(buttons.length?[sep(),row(...buttons)]:[])],accent);
 }
 export function liveCard(stream,c,offline=false,mention=false){
   const role=mention&&c.liveRole?c.liveRole:null, mentionText=role?[txt('<@&'+role+'>')]:[];
   return card([...mentionText,txt(offline?'## Transmissão encerrada':'## Mingau está ao vivo!'),txt('**'+escape(stream.title||'Live de Valorant')+'**\n'+escape(stream.game_name||'Valorant')+'\n\n-# Stream '+stream.id),...(offline?[]:[img(stream.thumbnail_url.replace('{width}','1280').replace('{height}','720')+'?v='+Date.now())]),sep(),row(link(offline?'Abrir canal':'Assistir agora','https://twitch.tv/'+stream.login))],offline?'#60656b':'#9146ff',role?{parse:[],roles:[role],users:[]}:noMentions);
+}
+
+export function welcomeCard(c, memberId, count, server){
+  const banner=c.welcomeImage || new URL('/boas-vindas.jpg',process.env.PUBLIC_URL).href;
+  const body=c.welcome.replaceAll('{member}','<@'+memberId+'>')
+    .replaceAll('{count}',String(count)).replaceAll('{server}',()=>escape(server));
+  const parts=c.welcomeBanner===false?[txt('## Boas-vindas')]:[img(banner)];
+  parts.push(txt(body));
+  if(c.welcomeFooter!==false)parts.push(sep(),txt('-# '+escape(server)+'  ·  '+count+' membros'));
+  return card(parts,c.welcomeColor||'#969696',{parse:[],users:[memberId],roles:[]});
 }
