@@ -47,6 +47,10 @@ Variáveis do serviço (nunca coloque valores reais no GitHub):
 
 As credenciais Twitch são opcionais até ativar o monitoramento. Gere os dois segredos independentes, por exemplo executando duas vezes `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` no seu PC. Não compartilhe o OBS_KEY nem os links de overlay. Para rotacioná-lo, atualize o OBS_KEY no Railway e as duas fontes OBS.
 
+### Primeiro acesso
+
+Com `ALLOW_INITIAL_SETUP=true` e credenciais do Discord incompletas, o serviço só oferece uma página de espera e a verificação do PostgreSQL. Nesse estado `/health` informa `mode: setup` e `discord: false`. A API, o login, o OBS e o bot ficam desativados. Depois de preencher DISCORD_TOKEN e DISCORD_CLIENT_SECRET e aplicar as alterações, o serviço inicia normalmente e o healthcheck exige a conexão com o Discord. Remova ALLOW_INITIAL_SETUP após a ativação para exigir credenciais em toda inicialização.
+
 ## Comandos
 
 - `/vod enviar` · `/vod fila` (todos).

@@ -29,3 +29,26 @@ test('Dashboard protege API e OBS, não exige credenciais para carregar login',a
  const auth=await fetch(url+'/auth/discord',{redirect:'manual'});assert.equal(auth.status,302);assert.ok(auth.headers.get('location').includes('code_challenge='));
  }finally{server.close();}
 });
+test('Primeiro acesso exige opção explícita e mantém todos os recursos privados bloqueados',async()=>{
+  const {initialSetup}=await import('../src/web.js');
+  assert.equal(initialSetup({}),false);
+  const env={ALLOW_INITIAL_SETUP:'true',DISCORD_TOKEN:'example'};
+  assert.equal(initialSetup(env),true);
+  assert.equal(initialSetup({...env,DISCORD_CLIENT_SECRET:'example'}),false);
+  process.env.PUBLIC_URL='http://localhost:3000';
+  let fail=false;
+  const store={pool:{query:async()=>{if(fail)throw Error('db');}}};
+  const server=createWeb(store,{setup:true}).listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  const base='http://127.0.0.1:'+server.address().port;
+  try{
+    assert.match(await (await fetch(base+'/')).text(),/painel está em configuração/);
+    assert.deepEqual(await (await fetch(base+'/health')).json(),{mode:'setup',database:true,discord:false});
+    for(const path of ['/auth/discord','/auth/callback','/obs/key/rank','/api/state','/app.js']){
+      assert.equal((await fetch(base+path)).status,503);
+    }
+    assert.equal((await fetch(base+'/api/config',{method:'POST'})).status,503);
+    fail=true;
+    assert.equal((await fetch(base+'/health')).status,503);
+  }finally{server.close();}
+});

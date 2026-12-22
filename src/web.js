@@ -13,7 +13,10 @@ const random=()=>crypto.randomBytes(32).toString('base64url');
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));
 function cookies(req){return Object.fromEntries((req.headers.cookie||'').split(';').map(x=>x.trim().split(/=(.*)/s).slice(0,2)).filter(p=>p.length===2));}
-export function createWeb(store){
+export function initialSetup(env){
+  return env.ALLOW_INITIAL_SETUP==='true' && (!env.DISCORD_TOKEN || !env.DISCORD_CLIENT_SECRET);
+}
+export function createWeb(store,{setup=false}={}){
   const app=express();app.disable('x-powered-by');const base=new URL(process.env.PUBLIC_URL).origin,secure=base.startsWith('https:');
   const key=process.env.SESSION_SECRET;
   const cookie=(res,n,v,maxAge)=>res.cookie(n,v,{httpOnly:true,secure,sameSite:'lax',path:'/',maxAge});
@@ -21,6 +24,21 @@ export function createWeb(store){
   const token=x=>x+'.'+sign(x);
   const decode=x=>{if(!x)return null;const [v,s,...rest]=x.split('.');return !rest.length&&same(s,sign(v))?v:null;};
   app.use((req,res,next)=>{res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');res.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");res.set('Cache-Control','no-store');next();});
+  if(setup){
+    // Only the holding page and database check are reachable during provisioning.
+    app.get('/health',async(req,res)=>{
+      try{
+        await store.pool.query('SELECT 1');
+        res.json({mode:'setup',database:true,discord:false});
+      }catch{
+        res.status(503).json({mode:'setup',database:false,discord:false});
+      }
+    });
+    app.get('/',(req,res)=>res.sendFile(path.join(publicDir,'setup.html')));
+    app.get('/styles.css',(req,res)=>res.sendFile(path.join(publicDir,'styles.css')));
+    app.use((req,res)=>res.status(503).json({error:'Configuração inicial pendente.'}));
+    return app;
+  }
   app.use(express.json({limit:'32kb'}));
   app.get('/health',async(req,res)=>{try{await store.pool.query('SELECT 1');res.status(ready()?200:503).json({database:true,discord:ready()});}catch{res.status(503).json({database:false});}});
   app.use(express.static(publicDir,{index:false}));
