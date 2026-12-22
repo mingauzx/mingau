@@ -1,3 +1,4 @@
+import {exclusive,expire} from './vip.js';
 import {Client, GatewayIntentBits, ChannelType, PermissionFlagsBits, Routes, SlashCommandBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, MessageFlags} from 'discord.js';
 import {APP_ID,GUILD_ID,validateVod,channelKeys,roleKeys} from './config.js';
 import {audit,submit,advance,finish} from './store.js';
@@ -69,12 +70,18 @@ for(const [name,desc] of [['avisar','Registrar advertência'],['timeout','Silenc
 async function reply(i,text){const content=String(text).slice(0,1900);if(i.deferred||i.replied)await i.editReply({content,allowedMentions:{parse:[]}});else await i.reply({content,flags:MessageFlags.Ephemeral,allowedMentions:{parse:[]}});}
 const messages=new Map();
 export function startBot(store){
-  client.once('clientReady',async()=>{console.log('Discord conectado: '+client.user.tag);try{await client.rest.put(Routes.applicationGuildCommands(app,guildId),{body:[vodCommand.toJSON(),modCommand.toJSON()]});console.log('Comandos /vod e /mod registrados.');await updateQueue(store);}catch(e){console.error('Falha ao registrar comandos/atualizar fila:',e.code||e.message);}});
+  client.once('clientReady',async()=>{const tick=()=>exclusive(async()=>{if(await expire(store,await guild()))await updateQueue(store);}).catch(e=>console.error('VIP',e.message));
+    tick();setInterval(tick,60000).unref();
+    console.log('Discord conectado: '+client.user.tag);try{await client.rest.put(Routes.applicationGuildCommands(app,guildId),{body:[vodCommand.toJSON(),modCommand.toJSON(),{name:'vip',description:'Consulte a validade do seu VIP'}]});console.log('Comandos /vod e /mod registrados.');await updateQueue(store);}catch(e){console.error('Falha ao registrar comandos/atualizar fila:',e.code||e.message);}});
   client.on('interactionCreate',async i=>{
     if(i.guildId!==guildId)return;
     try {
       if(i.isButton()&&i.customId==='vod:submit' || i.isChatInputCommand()&&i.commandName==='vod'&&i.options.getSubcommand()==='enviar')return await i.showModal(modal());
       const s=await store.read(), c=s.config;
+      if(i.isChatInputCommand()&&i.commandName==='vip'){
+        const end=s.vip?.users?.[i.user.id];
+        return await reply(i,end===null?'VIP permanente.':end>Date.now()?'VIP até <t:'+Math.floor(end/1000)+':F>.':s.vip?.extra?.some(id=>i.member.roles.cache.has(id))?'Acesso à categoria VIP pelo seu cargo.':'Sem VIP ativo.');
+      }
       if(i.isButton()&&i.customId==='vod:queue'||i.isChatInputCommand()&&i.commandName==='vod'&&i.options.getSubcommand()==='fila'){
         const waiting=s.vods.filter(v=>v.status==='waiting'), pos=waiting.findIndex(v=>v.user===i.user.id);return await reply(i,s.vods.some(v=>v.user===i.user.id&&v.status==='active')?'Sua VOD está em análise!':pos>=0?'Sua posição na fila: '+(pos+1)+' de '+waiting.length:'Você não tem VOD na fila. Aguardando: '+waiting.length);
       }

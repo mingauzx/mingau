@@ -1,3 +1,4 @@
+import {exclusive,setup as setupVip,changeVip,permissions} from './vip.js';
 import express from 'express';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -87,7 +88,19 @@ export function createWeb(store,{setup=false}={}){
     res.json({...s,config:{...defaults,...s.config},guild:{name:g.name,members:g.memberCount,id:guildId},user:{id:req.member.id,name:req.member.displayName},channels:list,roles:Array.from(roles.values()).filter(r=>r.id!==guildId).map(r=>({id:r.id,name:r.name})),obs:{nick:base+'/obs/'+process.env.OBS_KEY+'/nick',rank:base+'/obs/'+process.env.OBS_KEY+'/rank'},botReady:ready(),twitchConfigured:Boolean(process.env.TWITCH_CLIENT_ID&&process.env.TWITCH_CLIENT_SECRET)});
   });
   app.post('/api/logout',async(req,res)=>{await store.logout(req.sid);res.clearCookie('sid',{path:'/'});res.json({ok:true});});
-  app.post('/api/config',async(req,res)=>{const c=settings(req.body);await validateConfig(c);await store.change(s=>{s.config=c;audit(s,'configuração','Configuração salva',req.member.id);});res.json({ok:true});});
+  app.post('/api/vip',async(req,res)=>{
+    const actor=req.member.id,b=req.body,g=await guild();
+    if(!req.member.permissions.has('Administrator'))return res.status(403).json({error:'Somente administradores podem gerenciar o VIP e as permissões.'});
+    await exclusive(async()=>{
+      if(b.action==='setup')return setupVip(store,g,actor,b.extra);
+      if(b.action==='permissions')return permissions(store,g,actor,b);
+      if(!['grant','remove'].includes(b.action)||b.action==='grant'&&!Number.isInteger(b.days))throw Error('Ação VIP inválida.');
+      await changeVip(store,g,actor,b.id,b.action==='remove'?null:b.days);
+      await updateQueue(store).catch(e=>console.error('Fila VIP',e.message));
+    });
+    res.json({ok:true});
+  });
+  app.post('/api/config',async(req,res)=>{const c=settings(req.body);await validateConfig(c);await store.change(s=>{if(s.vip?.role&&([c.staffRole,c.memberRole,c.liveRole].includes(s.vip.role)||s.vip.extra?.includes(c.memberRole)||c.trapChannel===s.vip.chat))throw Error('Separe os cargos e canais VIP da configuração geral.');s.config=c;audit(s,'configuração','Configuração salva',req.member.id);});res.json({ok:true});});
   app.post('/api/vod/panel',async(req,res)=>res.json({id:await publishPanel(store)}));
   app.post('/api/vod/queue',async(req,res)=>{await updateQueue(store);res.json({ok:true});});
   app.post('/api/vod/action',async(req,res)=>{const {action,id}=req.body;if(!['next','finish','cancel'].includes(action))throw Error('Ação inválida.');res.json(await vodAction(store,action,id,req.member.id));});
