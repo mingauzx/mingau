@@ -64,7 +64,7 @@ for(const [name,desc] of [['avisar','Registrar advertência'],['timeout','Silenc
 async function reply(i,text){const content=String(text).slice(0,1900);if(i.deferred||i.replied)await i.editReply({content,allowedMentions:{parse:[]}});else await i.reply({content,flags:MessageFlags.Ephemeral,allowedMentions:{parse:[]}});}
 const messages=new Map();
 export function startBot(store){
-  client.once('clientReady',async()=>{console.log('Discord conectado: '+client.user.tag);try{await client.rest.put(Routes.applicationGuildCommands(app,guildId),{body:[vodCommand.toJSON(),modCommand.toJSON()]});await updateQueue(store);}catch(e){console.error('Falha ao registrar comandos/atualizar fila:',e.code||e.message);}});
+  client.once('clientReady',async()=>{console.log('Discord conectado: '+client.user.tag);try{await client.rest.put(Routes.applicationGuildCommands(app,guildId),{body:[vodCommand.toJSON(),modCommand.toJSON()]});console.log('Comandos /vod e /mod registrados.');await updateQueue(store);}catch(e){console.error('Falha ao registrar comandos/atualizar fila:',e.code||e.message);}});
   client.on('interactionCreate',async i=>{
     if(i.guildId!==guildId)return;
     try {

@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createWeb} from '../src/web.js';
+test('OAuth aceita cookie do Express, rejeita state errado e cookie inválido',async t=>{
+ process.env.PUBLIC_URL='https://example.org';
+ process.env.SESSION_SECRET='x'.repeat(40);
+ const server=createWeb({}).listen(0,'127.0.0.1');
+ await new Promise(r=>server.once('listening',r));
+ t.after(()=>server.close());
+ const url='http://127.0.0.1:'+server.address().port;
+ const request=fetch;
+ const auth=await request(url+'/auth/discord',{redirect:'manual'});
+ const state=new URL(auth.headers.get('location')).searchParams.get('state');
+ const cookie=auth.headers.get('set-cookie').split(';')[0];
+ assert.match(cookie,/%3A/);
+ const callback=(cookie,state)=>request(url+'/auth/callback?code=test&state='+state,{headers:{cookie}});
+ let calls=0;
+ t.mock.method(globalThis,'fetch',async()=>{calls++;return new Response('{}',{status:400})});
+ assert.equal((await callback(cookie,'wrong')).status,400);
+ assert.equal((await callback('oauth=%ZZ',state)).status,400);
+ assert.equal(calls,0);
+ assert.equal((await callback(cookie,state)).status,403);
+ assert.equal(calls,1);
+});

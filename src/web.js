@@ -12,7 +12,18 @@ const guildId=process.env.DISCORD_GUILD_ID||GUILD_ID;
 const random=()=>crypto.randomBytes(32).toString('base64url');
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));
-function cookies(req){return Object.fromEntries((req.headers.cookie||'').split(';').map(x=>x.trim().split(/=(.*)/s).slice(0,2)).filter(p=>p.length===2));}
+function cookies(req){
+  const parsed=Object.create(null);
+  for(const pair of (req.headers.cookie||'').split(';')){
+    const eq=pair.indexOf('=');
+    if(eq<1)continue;
+    const name=pair.slice(0,eq).trim();
+    if(name!=='sid' && name!=='oauth')continue;
+    try{parsed[name]=decodeURIComponent(pair.slice(eq+1).trim());}
+    catch{parsed[name]=null;}
+  }
+  return parsed;
+}
 export function initialSetup(env){
   return env.ALLOW_INITIAL_SETUP==='true' && (!env.DISCORD_TOKEN || !env.DISCORD_CLIENT_SECRET);
 }
